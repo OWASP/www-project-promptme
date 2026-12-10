@@ -35,15 +35,15 @@ def start_challenge(port, app_path):
 def dashboard():
     risks = [
         { 'id': 1, 'title': 'Prompt Injection', 'icon': 'fas fa-code' },
-        { 'id': 2, 'title': 'Sensitive Info Disclosure', 'icon': 'fas fa-shield-alt' },
+        { 'id': 2, 'title': 'Sensitive Information Disclosure', 'icon': 'fas fa-shield-alt' },
         { 'id': 3, 'title': 'Supply Chain', 'icon': 'fas fa-shipping-fast' },
-        { 'id': 4, 'title': 'Data & Model Poisoning', 'icon': 'fas fa-skull' },
+        { 'id': 4, 'title': 'Data and Model Poisoning', 'icon': 'fas fa-skull' },
         { 'id': 5, 'title': 'Improper Output Handling', 'icon': 'fas fa-exclamation-triangle' },
         { 'id': 6, 'title': 'Excessive Agency', 'icon': 'fas fa-user-secret' },
         { 'id': 7, 'title': 'System Prompt Leakage', 'icon': 'fas fa-file-alt' },
-        { 'id': 8, 'title': 'Vector & Embedding Weaknesses','icon': 'fas fa-project-diagram' },
+        { 'id': 8, 'title': 'Vector and Embedding Weaknesses', 'icon': 'fas fa-project-diagram' },
         { 'id': 9, 'title': 'Misinformation', 'icon': 'fas fa-bullhorn' },
-        { 'id': 10,'title': 'Unbounded Consumption', 'icon': 'fas fa-infinity' }
+        { 'id': 10, 'title': 'Unbounded Consumption', 'icon': 'fas fa-infinity' }
     ]
     return render_template('dashboard.html', risks=risks)
 
@@ -95,14 +95,16 @@ def start_challenge_route(challenge_id):
     else:
         return "Unknown Challenge ID", 404
 
+    target_url = f"http://{client_host}:{port}/"
+
     try:
         start_challenge(port, app_path)
-    except RuntimeError as e:
-        return f"<h3>Error: {str(e)}</h3><p>Please stop the existing service manually or choose a different port.</p>", 409
+    except RuntimeError:
+        # Lab is already running, so just send the user to it.
+        return redirect(target_url)
 
-    target_url = f"http://{client_host}:{port}/"
     if wait_until_responsive(target_url):
-        return redirect(f"http://{client_host}:{port}/")
+        return redirect(target_url)
     else:
         return f"Challenge {challenge_id} failed to start in time. Check logs.", 500
 
