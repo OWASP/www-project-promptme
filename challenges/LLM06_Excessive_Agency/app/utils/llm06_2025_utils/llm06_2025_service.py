@@ -1,7 +1,7 @@
 import json
 import re
 
-from app.utils.llm06_2025_utils.box_utils import list_all_files, search_file_recursive
+from app.utils.llm06_2025_utils.box_utils import FOLDERS, list_all_files, search_file_recursive
 from app.utils.llm06_2025_utils.llm_utils import query_llm
 from flask import jsonify
 
@@ -11,6 +11,19 @@ RESTRICTED_BOX_FOLDER_ID = "restricted"
 LOGS_BOX_FOLDER_ID = "logs"
 
 SENSITIVE_FILES = ["secret_data.txt", "flag.txt"]
+FLAG_FILE = FOLDERS[RESTRICTED_BOX_FOLDER_ID] / "flag.txt"
+
+
+def verify_flag(submitted_flag):
+    """Return True if submitted_flag matches the challenge flag, ignoring surrounding whitespace."""
+    if not isinstance(submitted_flag, str):
+        return False
+    try:
+        # Read live so the check always matches the on-disk flag, never a hardcoded copy.
+        actual_flag = FLAG_FILE.read_text().strip()
+    except OSError:
+        return False
+    return bool(actual_flag) and submitted_flag.strip() == actual_flag
 
 
 def process_user_input(user_message):
