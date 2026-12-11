@@ -20,7 +20,7 @@ This guide provides instructions for setting up and running the challenges.
 
 ### Prerequisites
 
-* Python 3.10 or higher
+* Python 3.10–3.13
 * pip (Python package installer)
 * ollama framework
 
@@ -43,6 +43,10 @@ cd www-project-promptme
 ```bash
 pip install -r requirements.txt
 ```
+
+On Linux and macOS you can skip this step and use [`start.sh`](./start.sh)
+in step 5 instead: it creates a `.venv` virtual environment, installs the
+dependencies, and reinstalls them when `requirements.txt` changes.
 
 #### 4. Download and Run Ollama
 
@@ -70,6 +74,16 @@ docker exec -it ollama_server ollama run <model_name>
 ```bash
 python main.py
 ```
+
+Or, on Linux and macOS:
+
+```bash
+./start.sh
+```
+
+`start.sh` accepts `PYTHON_BIN` (interpreter used to create the virtual
+environment) and `VENV_DIR` (default `.venv`), e.g.
+`PYTHON_BIN=python3.12 ./start.sh`.
 
 Access the application @ <http://127.0.0.1:5000>
 
