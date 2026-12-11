@@ -87,7 +87,7 @@ environment) and `VENV_DIR` (default `.venv`), e.g.
 
 Access the application @ <http://127.0.0.1:5000>
 
-#### 6. Start the challenge by clicking *start* button on particular category e.g. LLM01
+#### 6. Start the challenge by clicking the *Launch* button on particular category e.g. LLM01
 
 ### Tests
 

@@ -79,3 +79,14 @@ def test_start_rejects_unknown_challenge(dashboard, client):
 
     assert response.status_code == 404
     dashboard.start_challenge.assert_not_called()
+
+
+def test_dashboard_lists_every_challenge(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "10 scenarios" in page
+    for challenge_id in range(1, 11):
+        assert f"startChallenge({challenge_id})" in page
+        assert f"LLM{challenge_id:02d}" in page
