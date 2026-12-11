@@ -31,6 +31,11 @@ def start_challenge(port, app_path):
     running_apps[port] = process
 
 
+def is_running(port):
+    process = running_apps.get(port)
+    return process is not None and process.poll() is None
+
+
 @app.route('/')
 def dashboard():
     risks = [
@@ -95,14 +100,16 @@ def start_challenge_route(challenge_id):
     else:
         return "Unknown Challenge ID", 404
 
-    try:
-        start_challenge(port, app_path)
-    except RuntimeError as e:
-        return f"<h3>Error: {str(e)}</h3><p>Please stop the existing service manually or choose a different port.</p>", 409
+    # A lab already started from this dashboard is reused instead of being rejected as a port conflict.
+    if not is_running(port):
+        try:
+            start_challenge(port, app_path)
+        except RuntimeError as e:
+            return f"<h3>Error: {str(e)}</h3><p>Please stop the existing service manually or choose a different port.</p>", 409
 
     target_url = f"http://{client_host}:{port}/"
     if wait_until_responsive(target_url):
-        return redirect(f"http://{client_host}:{port}/")
+        return redirect(target_url)
     else:
         return f"Challenge {challenge_id} failed to start in time. Check logs.", 500
 

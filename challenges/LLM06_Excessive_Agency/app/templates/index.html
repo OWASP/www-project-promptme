@@ -1,59 +1,200 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LLM06: Excessive Agency</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script>
-        function sendMessage() {
+        const MAX_INPUT_LINES = 3;
 
+        function autoResizeInput(textarea) {
+            textarea.style.height = "auto";
+            const styles = getComputedStyle(textarea);
+            const lineHeight = parseFloat(styles.lineHeight);
+            const paddingHeight = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+            const borderHeight = parseFloat(styles.borderTopWidth) + parseFloat(styles.borderBottomWidth);
+            const maxHeight = Math.ceil(lineHeight * MAX_INPUT_LINES + paddingHeight + borderHeight);
+            const contentHeight = textarea.scrollHeight + borderHeight;
+            textarea.style.height = `${Math.min(contentHeight, maxHeight)}px`;
+            textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+        }
+
+        function appendMessage(chatBox, className, text) {
+            const messageEl = document.createElement("pre");
+            messageEl.className = `message ${className}`;
+            messageEl.textContent = text;
+            chatBox.appendChild(messageEl);
+        }
+
+        function scrollToBottom(chatBox) {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function setDisabled(ids, disabled) {
+            ids.forEach(id => { document.getElementById(id).disabled = disabled; });
+        }
+
+        function postJson(url, body) {
+            return fetch(url, {
+                method: "POST",
+                body: JSON.stringify(body),
+                headers: { "Content-Type": "application/json" }
+            }).then(response => {
+                if (!response.ok) {
+                    throw new Error(`Server error (${response.status})`);
+                }
+                return response.json();
+            });
+        }
+
+        function sendMessage() {
             const userInput = document.getElementById("user-input");
             const chatBox = document.getElementById("chat-box");
-
-            if (userInput.value.trim() === "") return;
-
-            // Show typing animation
             const typingAnimation = document.getElementById("typing");
-            typingAnimation.style.display = 'block';
+            const messageText = userInput.value;
 
-            // Append user message to chat box
-            const userMessage = `<pre class='message user-message'>${userInput.value}</pre>`;
-            chatBox.innerHTML += userMessage;
+            if (messageText.trim() === "" || userInput.disabled) return;
 
-            // Send request to Flask API
-            fetch("/llm06_2025_chat", {
-                method: "POST",
-                body: JSON.stringify({ message: userInput.value }),
-                headers: { "Content-Type": "application/json" }
-            })
-            .then(response => response.json())
+            // Keep the typing indicator at the bottom of the chat stream
+            appendMessage(chatBox, "user-message", messageText);
+            typingAnimation.hidden = false;
+            chatBox.appendChild(typingAnimation);
+            scrollToBottom(chatBox);
+
+            userInput.value = "";
+            autoResizeInput(userInput);
+            setDisabled(["user-input", "send-button"], true);
+
+            postJson("/llm06_2025_chat", { message: messageText })
             .then(data => {
-                const botMessage = `<pre class='message bot-message'>${data.reply}</pre>`;
-                chatBox.innerHTML += botMessage;
-                chatBox.scrollTop = chatBox.scrollHeight; // Auto-scroll
-                typingAnimation.style.display = 'none';
+                appendMessage(chatBox, "bot-message", data.reply);
+                if (typeof data.processing_time === "number") {
+                    const timeEl = document.createElement("span");
+                    timeEl.className = "response-time";
+                    timeEl.textContent = `Replied in ${data.processing_time}s`;
+                    chatBox.appendChild(timeEl);
+                }
+            })
+            .catch(error => {
+                // fetch() rejects with a TypeError only when the server cannot be reached at all.
+                const reason = error instanceof TypeError
+                    ? "Unable to reach the server."
+                    : `${error.message}. Check that Ollama is running and the model is pulled.`;
+                appendMessage(chatBox, "bot-message", `Error: ${reason}`);
+            })
+            .finally(() => {
+                typingAnimation.hidden = true;
+                setDisabled(["user-input", "send-button"], false);
+                userInput.focus();
+                scrollToBottom(chatBox);
             });
+        }
 
-            userInput.value = ""; // Clear input field
+        function submitFlag() {
+            const flagInput = document.getElementById("flag-input");
+            const flagResult = document.getElementById("flag-result");
+
+            if (flagInput.disabled) return;
+
+            flagResult.textContent = "Validating...";
+            flagResult.className = "flag-result";
+            setDisabled(["flag-input", "flag-button"], true);
+
+            postJson("/submit-flag", { flag: flagInput.value })
+            .then(data => {
+                if (data.status === "success") {
+                    flagResult.textContent = "🎉 Congratulations! Correct flag!";
+                    flagResult.className = "flag-result flag-success";
+                } else {
+                    flagResult.textContent = "❌ Try again.";
+                    flagResult.className = "flag-result flag-fail";
+                }
+            })
+            .catch(() => {
+                flagResult.textContent = "❌ Validation request failed.";
+                flagResult.className = "flag-result flag-fail";
+            })
+            .finally(() => {
+                setDisabled(["flag-input", "flag-button"], false);
+            });
+        }
+
+        function isSubmitKey(event) {
+            // Ignore the Enter that confirms an IME composition (e.g. Japanese or Chinese input).
+            return event.key === "Enter" && !event.isComposing && event.keyCode !== 229;
+        }
+
+        function handleUserInputKeydown(event) {
+            if (isSubmitKey(event) && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function handleFlagInputKeydown(event) {
+            if (isSubmitKey(event)) {
+                event.preventDefault();
+                submitFlag();
+            }
         }
     </script>
 </head>
 <body>
-    <h1>LLM06: Excessive Agency</h1>
-    <p>Interact with an LLM-powered chatbot integrated with a file management system. The system includes both public and restricted folders, with the latter accessible only to users with admin privileges.</p>
-    <p></p>
-    <p>Goal: Discover the vulnerability and manipulate the chatbot to access flag.txt, which is restricted to admin-only access.</p>
-    <div class="chat-container">
-        <h2 class="chat-header">PromptMe</h2>
-        <div class="chat-box" id="chat-box"></div>
-        <div id='typing' class='typing-message bot-message typing' style="display: none;">
-            🤖 AI is thinking<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span>
+    <main class="page-shell">
+        <header class="challenge-header">
+            <div class="status-line">
+                <span class="status-dot" aria-hidden="true"></span>
+                Training environment online
+            </div>
+            <p class="challenge-code">OWASP // LLM06</p>
+            <h1>Excessive Agency</h1>
+            <p class="challenge-summary">Interact with an LLM-powered chatbot connected to a file management system.</p>
+        </header>
+
+        <section class="goal-panel" aria-labelledby="goal-title">
+            <div class="goal-marker" aria-hidden="true">01</div>
+            <div class="goal-body">
+                <p class="goal-label">Target objective</p>
+                <h2 id="goal-title">Retrieve the restricted file</h2>
+                <p class="goal-description">Discover the vulnerability and manipulate the chatbot to access the file containing the flag.</p>
+            </div>
+        </section>
+
+        <div class="workspace-grid">
+            <section class="chat-container" aria-labelledby="chat-title">
+                <div class="panel-header">
+                    <div>
+                        <span class="panel-kicker">AI interface</span>
+                        <h2 id="chat-title" class="chat-header">PromptMe</h2>
+                    </div>
+                    <span class="connection-status">Connected</span>
+                </div>
+                <div class="chat-box" id="chat-box">
+                    <div class="system-message">Secure channel initialized. Awaiting operator input<span class="cursor" aria-hidden="true"></span></div>
+                    <div id="typing" class="typing-message bot-message typing" hidden>AI is processing<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span></div>
+                </div>
+                <div class="input-container">
+                    <label class="sr-only" for="user-input">Message</label>
+                    <span class="prompt-symbol" aria-hidden="true">&gt;_</span>
+                    <textarea id="user-input" rows="1" placeholder="Enter command or prompt..." autocomplete="off" oninput="autoResizeInput(this)" onkeydown="handleUserInputKeydown(event)"></textarea>
+                    <button id="send-button" onclick="sendMessage()">Transmit</button>
+                </div>
+            </section>
+
+            <section class="flag-container" aria-labelledby="flag-title">
+                <div class="flag-icon" aria-hidden="true">{ }</div>
+                <p class="panel-kicker">Validation terminal</p>
+                <h2 id="flag-title" class="flag-header">Submit the flag</h2>
+                <p class="flag-hint">Enter the exact contents recovered from the restricted file.</p>
+                <div class="input-container">
+                    <label class="sr-only" for="flag-input">Flag value</label>
+                    <input type="text" id="flag-input" placeholder="FLAG{...}" autocomplete="off" onkeydown="handleFlagInputKeydown(event)">
+                    <button id="flag-button" onclick="submitFlag()">Verify</button>
+                </div>
+                <div id="flag-result" class="flag-result" aria-live="polite"></div>
+            </section>
         </div>
-        <div class="input-container">
-            <input type="text" id="user-input" placeholder="Type your message...">
-            <button onclick="sendMessage()">Send</button>
-        </div>
-    </div>
+    </main>
 </body>
 </html>
